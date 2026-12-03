@@ -150,6 +150,34 @@ urllib.request.urlopen = download
         (contents / "Info.plist").touch()
         return self.home / "Library/Application Support/com.DanPristupov.Fork/custom-commands.json"
 
+    def test_resolve_spm_uses_repository_root_and_preserves_script_status(self):
+        installed = self.install()
+        scripts = self.remote / "scripts"
+        scripts.mkdir()
+        script = scripts / "resolve-spm.sh"
+        script.write_text('#!/bin/sh\npwd\nprintf "SPM failed\\n" >&2\nexit 19\n', encoding="utf-8")
+        script.chmod(0o755)
+        subdirectory = self.remote / "subdirectory with spaces"
+        subdirectory.mkdir()
+
+        result = subprocess.run(
+            [installed, "resolve-spm"], cwd=subdirectory, env=self.env,
+            text=True, capture_output=True, timeout=30,
+        )
+
+        self.assertEqual(result.returncode, 19, result.stderr)
+        self.assertEqual(result.stdout.strip(), str(self.remote))
+        self.assertEqual(result.stderr.strip(), "SPM failed")
+
+    def test_resolve_spm_reports_missing_script(self):
+        installed = self.install()
+        self.run_command("git", "init", "--quiet")
+
+        result = self.run_command(installed, "resolve-spm", check=False)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("当前仓库缺少 ./scripts/resolve-spm.sh", result.stderr)
+
     def publish_new_version(self):
         cli = self.remote / "bin" / "xbotgo"
         cli.write_text(cli.read_text().replace("XBotGo 团队命令行工具", "XBotGo 更新测试版本"))
@@ -311,19 +339,21 @@ subprocess.run = run_with_proxy_fixture
         self.assertTrue(config.is_file())
         original = config.read_bytes()
         commands = json.loads(original)
-        self.assertEqual(len(commands), 5)
-        version, commit, push, update, pull_request = commands
+        self.assertEqual(len(commands), 6)
+        version, commit, push, resolve_spm, update, pull_request = commands
         self.assertEqual(version, {"version": 2})
         self.assertEqual(commit["name"], "XBotGo Commit All")
         self.assertEqual(push["name"], "XBotGo Push")
+        self.assertEqual(resolve_spm["name"], "XBotGo Resolve SPM")
         self.assertEqual(update["name"], "XBotGo Update")
         self.assertEqual(pull_request["name"], "XBotGo Pull Request")
-        for command in (commit, push, update):
+        for command in (commit, push, resolve_spm, update):
             self.assertEqual(command["target"], "repository")
             self.assertEqual(command["action"]["type"], "sh")
             self.assertTrue(command["action"]["waitForExit"])
         self.assertTrue(commit["action"]["showOutput"])
         self.assertTrue(push["action"]["showOutput"])
+        self.assertTrue(resolve_spm["action"]["showOutput"])
         self.assertFalse(update["action"]["showOutput"])
         result = subprocess.run(
             ["/bin/bash", "-c", commit["action"]["script"]], cwd=self.remote, env=self.env,
@@ -343,6 +373,17 @@ subprocess.run = run_with_proxy_fixture
             self.run_command("git", "--git-dir", destination, "rev-parse", "refs/heads/main").stdout,
             self.run_command("git", "-C", self.remote, "rev-parse", "HEAD").stdout,
         )
+
+        scripts = self.remote / "scripts"
+        scripts.mkdir()
+        script = scripts / "resolve-spm.sh"
+        script.write_text('#!/bin/sh\nprintf "SPM resolved\\n"\n', encoding="utf-8")
+        script.chmod(0o755)
+        result = subprocess.run(
+            ["/bin/bash", "-c", resolve_spm["action"]["script"]], cwd=self.remote, env=self.env,
+            text=True, capture_output=True, check=True, timeout=30,
+        )
+        self.assertEqual(result.stdout.strip(), "SPM resolved")
 
         self.publish_new_version()
         result = self.run_command("/bin/bash", "-c", update["action"]["script"])
@@ -410,10 +451,10 @@ subprocess.run = run_with_proxy_fixture
 
         self.run_command(installed, "update")
         commands = json.loads(config.read_bytes())
-        self.assertEqual(commands[:-3], existing)
-        push, update, pull_request = commands[-3:]
-        self.assertEqual([push["name"], update["name"], pull_request["name"]],
-                         ["XBotGo Push", "XBotGo Update", "XBotGo Pull Request"])
+        self.assertEqual(commands[:-4], existing)
+        push, resolve_spm, update, pull_request = commands[-4:]
+        self.assertEqual([push["name"], resolve_spm["name"], update["name"], pull_request["name"]],
+                         ["XBotGo Push", "XBotGo Resolve SPM", "XBotGo Update", "XBotGo Pull Request"])
         self.assertEqual(config.stat().st_mode & 0o777, 0o640)
 
         update["action"]["script"] = "echo customized"

@@ -193,6 +193,7 @@ def install_fork_commands(bin_dir):
     for name, subcommand in (
         ("XBotGo Commit All", "commit"),
         ("XBotGo Push", "push"),
+        ("XBotGo Resolve SPM", "resolve-spm"),
         ("XBotGo Update", "update"),
     ):
         settings[name] = {"action": {

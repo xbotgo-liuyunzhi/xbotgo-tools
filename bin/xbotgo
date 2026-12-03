@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -69,10 +70,30 @@ def request_fork_restart(prefix):
         print(f"无法打开 Fork 重启提示：{error}", file=sys.stderr)
 
 
+def resolve_spm():
+    root = subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"], text=True, errors="surrogateescape",
+    )
+    repo = Path(root.removesuffix("\n"))
+    script = "./scripts/resolve-spm.sh"
+    if not (repo / script).is_file():
+        raise RuntimeError(f"当前仓库缺少 {script}。")
+
+    with subprocess.Popen([script], cwd=repo) as process:
+        try:
+            status = process.wait()
+        except KeyboardInterrupt:
+            process.send_signal(signal.SIGINT)
+            status = process.wait()
+    return status if status >= 0 else 128 - status
+
+
 def run_command(args, prefix):
     if args.command == "update":
         update_installation(prefix)
-        return
+        return 0
+    if args.command == "resolve-spm":
+        return resolve_spm()
 
     from xbotgo_commit import commit_current_repository, push_current_repository
 
@@ -85,6 +106,7 @@ def run_command(args, prefix):
 
         reviewer = args.reviewer[0] if args.reviewer else None
         create_pull_request(args.base, reviewer=reviewer)
+    return 0
 
 
 def main():
@@ -98,6 +120,7 @@ def main():
     pr.add_argument("base", metavar="目标分支", help="要合并到的 GitHub 分支")
     pr.add_argument("-r", "--reviewer", action="append", metavar="审核人",
                     help="按飞书姓名或邮箱在 GitHub 和飞书通知一位审核人")
+    commands.add_parser("resolve-spm", help="运行当前 Git 仓库的 ./scripts/resolve-spm.sh")
     commands.add_parser("update", help="更新当前安装的 XBotGo Tools")
     args = parser.parse_args()
     if args.command == "pr" and args.reviewer and len(args.reviewer) > 1:
@@ -110,18 +133,18 @@ def main():
 
     try:
         with proxy_environment():
-            run_command(args, prefix)
+            status = run_command(args, prefix)
     except (OSError, RuntimeError, subprocess.CalledProcessError, ValueError) as error:
         print(f"xbotgo {args.command} 失败：{error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        if args.command != "update":
+        if args.command not in ("update", "resolve-spm"):
             raise
-        print("xbotgo update 已取消。", file=sys.stderr)
+        print(f"xbotgo {args.command} 已取消。", file=sys.stderr)
         return 130
     if args.command == "update":
         request_fork_restart(prefix)
-    return 0
+    return status
 
 
 if __name__ == "__main__":

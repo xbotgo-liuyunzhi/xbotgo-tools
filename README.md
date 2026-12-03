@@ -41,16 +41,27 @@ macOS 上，`xbotgo` 和安装器优先使用已有的终端代理变量，缺�
 
 ## Fork 自定义命令
 
-在 macOS 上安装或更新 XBotGo Tools 时，如果安装器在 `/Applications` 或 `~/Applications` 找到 Fork，就会自动注册四个全局自定义命令，并保留已有命令。
+在 macOS 上安装或更新 XBotGo Tools 时，如果安装器在 `/Applications` 或 `~/Applications` 找到 Fork，就会自动注册下列全局自定义命令，并保留已有命令。
 
 重新打开 Fork，在目标仓库窗口点击工具栏的分享图标，即可在菜单底部找到 XBotGo 命令。也可以按 `⌘P` 搜索命令。
 
-![Fork 仓库窗口工具栏的分享菜单，底部显示四个 XBotGo 自定义命令](docs/assets/fork-custom-commands.png)
+![Fork 仓库窗口工具栏的分享菜单](docs/assets/fork-custom-commands.png)
 
 - **XBotGo Commit All** 暂存当前仓库的全部改动，自动生成说明并创建本地提交。
 - **XBotGo Pull Request** 输入要合入的目标分支，可选填一位审核人的飞书姓名或完整邮箱，然后在当前仓库运行 `xbotgo pr`。
 - **XBotGo Push** 在当前仓库运行 `xbotgo push`，有改动时先自动提交，再按 Git 配置推送，并显示结果。
+- **XBotGo Resolve SPM** 运行当前仓库的 `./scripts/resolve-spm.sh` 并显示脚本输出。
 - **XBotGo Update** 运行 `xbotgo update`，更新当前安装的 XBotGo Tools。更新输出可在 Fork 的 Activity Manager 查看。
+
+## `xbotgo resolve-spm`
+
+在目标 Git 仓库的根目录或任意子目录运行：
+
+```sh
+xbotgo resolve-spm
+```
+
+命令从 Git 仓库根目录执行 `./scripts/resolve-spm.sh`，沿用脚本的输出和退出码。找不到脚本时会报错。
 
 ## `xbotgo update`
 
